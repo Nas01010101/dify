@@ -237,6 +237,46 @@ class TestCleanProcessor:
 
         assert result == "Email  and remove  but keep ![diagram](https://example.com/image.png)"
 
+    def test_clean_preserves_retina_asset_urls(self):
+        """Test that markdown image URLs using the @2x/@3x retina convention survive
+        email removal.
+
+        The email-removal pattern `[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\\.[a-zA-Z0-9-.]+` ran
+        before the markdown link/image placeholder protection, so any `@`-segment
+        followed by a domain-shaped token (e.g. the `@2x.png` / `@3x.png` retina
+        filename suffix) was mistaken for an email address and stripped, corrupting
+        the URL inside an otherwise-protected markdown image.
+        """
+        process_rule = {"rules": {"pre_processing_rules": [{"id": "remove_urls_emails", "enabled": True}]}}
+
+        text = "![logo](https://cdn.example.com/a@2x.png)"
+        expected = "![logo](https://cdn.example.com/a@2x.png)"
+        assert CleanProcessor.clean(text, process_rule) == expected
+
+        text = "![logo](https://cdn.example.com/a@3x.png)"
+        expected = "![logo](https://cdn.example.com/a@3x.png)"
+        assert CleanProcessor.clean(text, process_rule) == expected
+
+        # Markdown link (not just image) with the same convention.
+        text = "[Logo](https://cdn.example.com/a@2x.png)"
+        expected = "[Logo](https://cdn.example.com/a@2x.png)"
+        assert CleanProcessor.clean(text, process_rule) == expected
+
+        # Control: plain emails are still removed.
+        text = "Contact us at test@example.com for more info"
+        expected = "Contact us at  for more info"
+        assert CleanProcessor.clean(text, process_rule) == expected
+
+        # Control: markdown without '@' is preserved.
+        text = "Check [Google](https://google.com) for info"
+        expected = "Check [Google](https://google.com) for info"
+        assert CleanProcessor.clean(text, process_rule) == expected
+
+        # Control: an '@' segment with no TLD dot (not email-shaped) is untouched.
+        text = "ping u@host for access"
+        expected = "ping u@host for access"
+        assert CleanProcessor.clean(text, process_rule) == expected
+
     def test_filter_string_returns_input_text(self):
         """Test filter_string passthrough behavior."""
         processor = CleanProcessor()
